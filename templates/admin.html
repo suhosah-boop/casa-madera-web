@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel Taller | La Casa de la Madera</title>
+  <style>
+    :root {
+      --bg: #0f0b08; --card: #1e1610; --soft: #15100c;
+      --gold: #d98a2b; --gold-l: #f2b05e; --text: #f5eee6;
+      --muted: #b5a594; --border: #36281d; --ok: #2e7d32; --err: #c62828;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); }
+    header {
+      background: #1a130e; border-bottom: 1px solid var(--border);
+      padding: 1rem 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.8rem;
+    }
+    header h1 { font-size: 1.25rem; color: var(--gold-l); }
+    .btn { background: var(--gold); color: #120d09; border: none; padding: 0.5rem 0.9rem; border-radius: 7px; font-weight: 700; cursor: pointer; text-decoration: none; font-size: 0.85rem; }
+    .btn-outline { border: 1px solid var(--gold); color: var(--gold-l); background: transparent; padding: 0.45rem 0.85rem; border-radius: 7px; text-decoration: none; font-size: 0.85rem; }
+    .container { max-width: 1220px; margin: 1.5rem auto; padding: 0 1.2rem; }
+    .alert { padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 1.2rem; }
+    .alert.ok { background: rgba(46,125,50,0.22); border: 1px solid var(--ok); color: #b9f6ca; }
+    .alert.error { background: rgba(198,40,40,0.22); border: 1px solid var(--err); color: #ffcdd2; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.3rem; margin-bottom: 1.8rem; }
+    h2 { color: var(--gold-l); font-size: 1.25rem; margin-bottom: 1rem; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 0.68rem 0.75rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+    th { background: #281d15; color: var(--gold-l); }
+    input, select {
+      background: var(--soft); color: var(--text); border: 1px solid var(--border);
+      padding: 0.45rem 0.6rem; border-radius: 6px; font-size: 0.85rem;
+    }
+    .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.8rem; align-items: end; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.25rem; }
+    .thumb { width: 58px; height: 42px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Panel Taller — La Casa de la Madera ({{ session.get('empleado_nombre') }})</h1>
+    <div style="display:flex; gap:0.6rem;">
+      <a href="{{ url_for('index') }}" class="btn-outline">Ver Tienda</a>
+      <a href="{{ url_for('logout') }}" class="btn">Cerrar Sesión</a>
+    </div>
+  </header>
+
+  <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="alert {{ category }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <section class="card">
+      <h2>1. Cotizaciones Recibidas (Aprobar → Orden de Servicio)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>#</th><th>Cliente</th><th>Celular</th><th>Producto</th><th>Medidas</th><th>Cant.</th><th>Subtotal</th><th>Estado</th><th>Acción</th></tr>
+          </thead>
+          <tbody>
+            {% for cot in cotizaciones %}
+              <tr>
+                <td>{{ cot.id_cotizacion }}</td>
+                <td>{{ cot.cliente }}</td>
+                <td>{{ cot.celular or '-' }}</td>
+                <td>{{ cot.nombre_producto }}</td>
+                <td>{{ cot.medidas }}</td>
+                <td>{{ cot.cantidad }}</td>
+                <td>S/ {{ "%.2f"|format(cot.subtotal or 0) }}</td>
+                <td><strong>{{ cot.estado_aprobacion }}</strong></td>
+                <td>
+                  {% if cot.estado_aprobacion == 'Pendiente' %}
+                    <form action="{{ url_for('aprobar_cotizacion', id_cot=cot.id_cotizacion) }}" method="POST">
+                      <button type="submit" class="btn">Aprobar y Crear OS</button>
+                    </form>
+                  {% else %}
+                    <span style="color: var(--muted);">Procesada</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="9">Sin cotizaciones aún.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Órdenes de Venta, Fabricación y Entregas</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Orden</th><th>Cliente</th><th>Total</th><th>Construcción</th><th>Pedido</th><th>Entrega</th><th>Guardar</th></tr>
+          </thead>
+          <tbody>
+            {% for o in ordenes %}
+              <tr>
+                <form action="{{ url_for('actualizar_orden', id_orden=o.id_orden) }}" method="POST">
+                  <td>{{ o.id_orden }}</td>
+                  <td><strong>{{ o.orden_servicio }}</strong></td>
+                  <td>{{ o.cliente }}</td>
+                  <td>S/ {{ "%.2f"|format(o.total) }}</td>
+                  <td>
+                    <select name="estado_construccion">
+                      {% for st in ['Programado', 'En Taller', 'Acabado / Barnizado', 'Terminado'] %}
+                        <option value="{{ st }}" {% if o.estado_construccion == st %}selected{% endif %}>{{ st }}</option>
+                      {% endfor %}
+                    </select>
+                  </td>
+                  <td>
+                    <select name="estado_pedido">
+                      {% for sp in ['Programado', 'Confirmado', 'Listo para Entrega', 'Entregado'] %}
+                        <option value="{{ sp }}" {% if o.estado_pedido == sp %}selected{% endif %}>{{ sp }}</option>
+                      {% endfor %}
+                    </select>
+                  </td>
+                  <td>
+                    <select name="estado_entrega">
+                      {% for se in ['Programado', 'En Ruta', 'Entregado'] %}
+                        <option value="{{ se }}" {% if o.estado_entrega == se %}selected{% endif %}>{{ se }}</option>
+                      {% endfor %}
+                    </select>
+                  </td>
+                  <td><button type="submit" class="btn">Actualizar</button></td>
+                </form>
+              </tr>
+            {% else %}
+              <tr><td colspan="8">No hay órdenes de venta todavía.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. Comprobantes y Pagos Digitales (Sin Efectivo)</h2>
+      <form action="{{ url_for('registrar_pago') }}" method="POST" class="grid-form" style="margin-bottom: 1.2rem;">
+        <div>
+          <label>Orden de Venta</label>
+          <select name="id_orden" required>
+            {% for o in ordenes %}
+              <option value="{{ o.id_orden }}">{{ o.orden_servicio }} — {{ o.cliente }} (S/ {{ "%.2f"|format(o.total) }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Forma de Pago</label>
+          <select name="id_pa" required>
+            {% for fp in formas_pago %}
+              <option value="{{ fp.id_pa }}">{{ fp.forma_pago }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Comprobante</label>
+          <select name="tipo_comprobante">
+            <option value="Boleta">Boleta</option>
+            <option value="Factura">Factura</option>
+          </select>
+        </div>
+        <div>
+          <label>Tipo de Pago</label>
+          <select name="tipo_pago">
+            <option value="Adelanto 50%">Adelanto 50%</option>
+            <option value="Cancelación Total">Cancelación Total</option>
+          </select>
+        </div>
+        <div>
+          <label>Monto (S/)</label>
+          <input type="number" step="0.01" name="monto" required />
+        </div>
+        <div>
+          <label>Nro. Operación</label>
+          <input type="text" name="nro_operacion" placeholder="Ej. OP-994821" required />
+        </div>
+        <div><button type="submit" class="btn" style="width:100%;">Registrar Pago</button></div>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Orden ID</th><th>Medio</th><th>Comprobante</th><th>Concepto</th><th>Monto</th><th>Operación</th><th>Estado</th></tr>
+          </thead>
+          <tbody>
+            {% for p in pagos %}
+              <tr>
+                <td>{{ p.id_com_pa }}</td>
+                <td>#{{ p.id_orden }}</td>
+                <td>{{ p.forma_pago }}</td>
+                <td>{{ p.tipo_comprobante }}</td>
+                <td>{{ p.tipo_pago }}</td>
+                <td>S/ {{ "%.2f"|format(p.monto) }}</td>
+                <td>{{ p.nro_operacion }}</td>
+                <td>{{ p.estado_pago }}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="8">Sin pagos registrados.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4. Catálogo de Productos e Imágenes</h2>
+      <form action="{{ url_for('agregar_producto') }}" method="POST" enctype="multipart/form-data" class="grid-form" style="margin-bottom: 1.4rem;">
+        <div>
+          <label>Categoría</label>
+          <select name="id_cate_prod">
+            {% for cat in categorias %}
+              <option value="{{ cat.id_cate_prod }}">{{ cat.nombre_categoria }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div><label>Nombre</label><input type="text" name="nombre_producto" required /></div>
+        <div><label>Medidas</label><input type="text" name="medidas" placeholder="2.10m x 0.90m" /></div>
+        <div><label>Precio (S/)</label><input type="number" step="0.01" name="precio" required /></div>
+        <div><label>Subir Foto (PC)</label><input type="file" name="imagen_archivo" accept="image/*" /></div>
+        <div><label>o URL de Imagen</label><input type="text" name="imagen_url" placeholder="https://... o /static/img/foto.jpg" /></div>
+        <div><button type="submit" class="btn" style="width:100%;">Agregar Producto</button></div>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Foto</th><th>Producto</th><th>Categoría</th><th>Precio</th><th>Cambiar / Subir Foto</th></tr>
+          </thead>
+          <tbody>
+            {% for pr in productos %}
+              <tr>
+                <td>
+                  {% if pr.imagen_url %}
+                    <img src="{{ pr.imagen_url }}" alt="{{ pr.nombre_producto }}" class="thumb" />
+                  {% else %}
+                    <span style="color: var(--muted); font-size: 0.78rem;">Sin foto</span>
+                  {% endif %}
+                </td>
+                <td><strong>{{ pr.nombre_producto }}</strong></td>
+                <td>{{ pr.nombre_categoria or '-' }}</td>
+                <td>S/ {{ "%.2f"|format(pr.precio) }}</td>
+                <td>
+                  <form action="{{ url_for('actualizar_imagen', id_prod=pr.id_producto) }}" method="POST" enctype="multipart/form-data" style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+                    <input type="file" name="imagen_archivo" accept="image/*" style="max-width:190px;" />
+                    <input type="text" name="imagen_url" placeholder="o pega URL..." value="{{ pr.imagen_url }}" style="max-width:170px;" />
+                    <button type="submit" class="btn">Guardar Foto</button>
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>5. Inventario de Materiales (`t_material`)</h2>
+      <form action="{{ url_for('agregar_material') }}" method="POST" class="grid-form" style="margin-bottom: 1rem;">
+        <div><label>Material</label><input type="text" name="nombre_material" placeholder="Tablero Cedro 18mm" required /></div>
+        <div><label>Stock Actual</label><input type="number" step="0.01" name="stock_actual" required /></div>
+        <div><label>Stock Mínimo</label><input type="number" step="0.01" name="stock_minimo" required /></div>
+        <div><label>Unidad</label><input type="text" name="unidad" placeholder="Planchas / Galones" required /></div>
+        <div><button type="submit" class="btn">Agregar</button></div>
+      </form>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Material</th><th>Stock</th><th>Mínimo</th><th>Unidad</th></tr></thead>
+          <tbody>
+            {% for m in materiales %}
+              <tr>
+                <td>{{ m.nombre_material }}</td>
+                <td>{{ m.stock_actual }}</td>
+                <td>{{ m.stock_minimo }}</td>
+                <td>{{ m.unidad }}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="4">Sin materiales registrados.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
